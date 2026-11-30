@@ -1,13 +1,14 @@
 {
   "dependencies": {
     "dotenv": "^18.0.10",
-    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
+    "express": "^5.3.0",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "multer": "^2.5.0"
   },
   "name": "foundry-speech",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "devDependencies": {},
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },

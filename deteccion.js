@@ -1,127 +1,129 @@
 import "dotenv/config"
 import * as sdk from "microsoft-cognitiveservices-speech-sdk"
-import readline from "node:readline"
 import { spawn } from "node:child_process"
 
-const { SPEECH_ENDPOINT, SPEECH_KEY, SPEECH_LANGUAGE, MIC_DEVICE } = process.env
+const {
+  SPEECH_ENDPOINT,
+  SPEECH_KEY,
+  SPEECH_LANGUAGE,
+  MIC_DEVICE
+} = process.env
 
-if (!SPEECH_ENDPOINT || !SPEECH_KEY){
-    console.error("Es necesario el endpoint y la clave, verifique .env")
-    process.exit(1)
+if (!SPEECH_ENDPOINT || !SPEECH_KEY) {
+  console.error("Faltan definir parámetros de Foundry AI")
+  process.exit(1)
 }
 
-if (!MIC_DEVICE){
-    console.error("Debe definir el input para el generador de ondas (micrófono)")
-    process.exit(1)
-}
-
-let detenido = false
-
-//Configuracion
-const speechConfig = sdk.SpeechConfig.fromEndpoint(
-  new URL(SPEECH_ENDPOINT), SPEECH_KEY
+const speechConfig = sdk.SpeechTranslationConfig.fromEndpoint(
+  new URL(SPEECH_ENDPOINT),
+  SPEECH_KEY
 )
 
-speechConfig.speechRecognitionLanguage = SPEECH_LANGUAGE || "es-Es"
+speechConfig.speechRecognitionLanguage = SPEECH_LANGUAGE || "es-PE"
 
-//Formato requerido por azure: WAV PCM khz, 16 bits
-const pushStream =sdk.AudioInputStream.createPushStream(
-  sdk.AudioStreamFormat.getWaveFormatPCM(16000, 16, 1)
+speechConfig.addTargetLanguage("en")
+
+const formato = sdk.AudioStreamFormat.getWaveFormatPCM(
+  16000, 16, 1
 )
+
+const pushStream = sdk.AudioInputStream.createPushStream(formato)
 
 const audioConfig = sdk.AudioConfig.fromStreamInput(pushStream)
-const recognizer  = new sdk.SpeechRecognizer(speechConfig, audioConfig)
 
-const ffmpeg = spawn(
-  "ffmpeg",
-  [ 
-    "-loglevel" , "error",
-    "-f", "dshow",
-    "-i", `audio=${MIC_DEVICE}`,
-    "-ar", "16000",
-    "-ac", "1",
-    "-f", "s16le",
-    "pipe:1"
-  ],
-  { stdio: ["ignore","pipe","pipe"]}
+const recognizer = new sdk.TranslationRecognizer(
+  speechConfig,
+  audioConfig
 )
 
-//Error en "tuberia" canal de comunicación
-ffmpeg.on("error", (error) =>{
-  if(error.code === 'ENOENT'){
-    console.error('No se encontró FFmpeg, proceda a instalarlo con winget install...')
-  }else{
-    console.error('Error al iniciar FFmpeg, verifique versiones:', error.message)
+const ffmpeg = spawn("ffmpeg", [
+  "-f", "pulse",
+  "-i", MIC_DEVICE || "default",
+  "-ar", "16000",
+  "-ac", "1",
+  "-f", "s16le",
+  "pipe:1"
+])
+
+ffmpeg.stdout.on("data", (data) => {
+  pushStream.write(
+    data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+  )
+})
+
+ffmpeg.on("error", (error) => {
+  console.error("Error del micrófono:", error.message)
+  finalizar()
+})
+
+ffmpeg.stderr.on("data", (data) => {
+  // Consumir la salida de FFmpeg
+})
+
+recognizer.recognized = (_sender, e) => {
+
+  if (e.result.reason === sdk.ResultReason.TranslatedSpeech) {
+
+    console.log("ESPAÑOL:", e.result.text)
+
+    console.log("INGLÉS:", e.result.translations.get("en"))
+
+    console.log("----------------------------------------")
+
   }
-  process.exit(1)
-})
 
-//Error en el procesamiento
-ffmpeg.stderr.on("data", (error) => {
-  console.error(`FFmpeg detectó un error ${error.toString()}`)
-})
+}
 
-//Proceso concretado
-ffmpeg.stdout.on("data", (data) =>{
-  pushStream.write(data)
-})
+recognizer.canceled = (_sender, e) => {
 
+  if (e.reason === sdk.CancellationReason.Error) {
+    console.error("Error:", e.errorDetails)
+  }
 
-//Continuamos con "recognizer
+  finalizar()
 
-function detener(){
-  if(detenido) return
-  detenido = true
+}
 
-  console.log("\nDetenido...")
+recognizer.sessionStopped = () => {
+  finalizar()
+}
+
+let finalizado = false
+
+function finalizar() {
+
+  if (finalizado) {
+    return
+  }
+
+  finalizado = true
+
   ffmpeg.kill()
   pushStream.close()
 
-  recognizer.stopContinuousRecognitionAsync(()=>{
+  recognizer.stopContinuousRecognitionAsync(() => {
     recognizer.close()
-    process.exit(0)
-  }, () => {
+    audioConfig.close()
+    console.log("Reconocimiento finalizado")
+  }, (error) => {
+    console.error(error)
     recognizer.close()
-    process.exit(1)
+    audioConfig.close()
   })
+
 }
 
-function limpiarLinea(){
-  readline.clearLine(process.stdout, 0)
-  readline.cursorTo(process.stdout, 0)
-}
+process.on("SIGINT", finalizar)
 
-//Reconocierndo
-recognizer.recognizing = (_sender, e) =>{
-  limpiarLinea()
-  //Imprimir en la consola sin saltos de linea
-}
-
-//Identificado
-recognizer.recognized = (_sender, e)  => {
-  if(e.result.reason === sdk.ResultReason.RecognizedSpeech){
-    limpiarLinea()
-    console.log(e.result.text)
-  }
-}
-
-//Cancela
-recognizer.canceled = (_sender, e) => {
-  if(e.reason === sdk.CancellationReason.Error){
-    console.error(`Error: ${e.errorDetails}`)
-  }
-  detener()
-}
-
-//Streaming
 recognizer.startContinuousRecognitionAsync(() => {
-    console.log(`Escuchando (Idioma: ${speechConfig.speechRecognitionLanguage} ... habla ahora. Pulsa CTRL + C para detener)\n`)
-}, (error) => {
-  console.error(`Error al iniciar reconocimiento: ${error}`)
-  ffmpeg.kill()
-  recognizer.close()
-  process.exit(1)
-})
 
-//Iniciar la deteccion de sonido
-process.on("SIGINT", detener)
+  console.log("Micrófono iniciado. Puedes comenzar a hablar...")
+  console.log("Presiona Ctrl + C para finalizar")
+  console.log("----------------------------------------")
+
+}, (error) => {
+
+  console.error(error)
+  finalizar()
+
+})

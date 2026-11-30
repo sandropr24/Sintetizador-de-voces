@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Speech Studio</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+  <main class="contenedor">
+
+    <header class="encabezado">
+      <div>
+        <h1>Speech Studio</h1>
+        <p>Conversión inteligente de voz y texto</p>
+      </div>
+
+      <span class="etiqueta">Azure AI</span>
+    </header>
+
+    <div class="paneles">
+
+      <section class="panel">
+
+        <span class="numero">01</span>
+
+        <h2>Texto a voz</h2>
+        <p>Convierte tus palabras en audio.</p>
+
+        <label for="texto">Texto para convertir</label>
+
+        <textarea id="texto" rows="7" maxlength="2000"
+          placeholder="Escribe aquí el texto que deseas convertir..."></textarea>
+
+        <small>Máximo 2000 caracteres</small>
+
+        <button id="generar">Generar audio WAV</button>
+
+        <p id="mensaje" role="status"></p>
+
+        <div id="resultado" hidden>
+
+          <h3>Audio generado</h3>
+
+          <audio id="audio" controls></audio>
+
+          <a id="descargar" download="audio.wav">
+            Descargar archivo WAV
+          </a>
+
+        </div>
+
+      </section>
+
+      <section class="panel">
+
+        <span class="numero">02</span>
+
+        <h2>Voz a texto</h2>
+        <p>Convierte tus archivos de audio en texto.</p>
+
+        <label for="archivo">Archivo de audio</label>
+
+        <div class="zona-archivo">
+
+          <span class="icono-archivo">↑</span>
+
+          <strong>Selecciona tu archivo WAV</strong>
+
+          <input type="file" id="archivo" accept=".wav,audio/wav">
+
+          <small>Tamaño máximo: 10 MB</small>
+
+        </div>
+
+        <button id="transcribir">Transcribir audio</button>
+
+        <p id="mensajeTranscripcion" role="status"></p>
+
+        <label for="textoReconocido">Texto reconocido</label>
+
+        <textarea id="textoReconocido" rows="4" readonly
+          placeholder="El texto reconocido aparecerá aquí..."></textarea>
+
+      </section>
+
+    </div>
+
+    <footer>
+      Desarrollado con Azure AI Speech
+    </footer>
+
+  </main>
+
+  <script src="app.js"></script>
+
+</body>
+</html>
